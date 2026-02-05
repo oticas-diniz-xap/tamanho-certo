@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desafio Diniz - Tamanho Certo</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        /* --- ESTILOS GERAIS --- */
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        body { margin: 0; background-color: #c4121a; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; user-select: none; -webkit-user-select: none; }
+
+        /* --- LOGIN --- */
+        #login-screen { background-color: #c4121a; width: 100%; max-width: 400px; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 15px; }
+        .form-logo-container { display: flex; justify-content: center; margin-bottom: 5px; }
+        .form-logo-container img { max-width: 200px; height: auto; }
+        .header-title { color: white; font-size: 1.8rem; font-weight: bold; margin-bottom: 20px; }
+        input { width: 100%; padding: 15px; border-radius: 8px; border: none; font-size: 1rem; outline: none; }
+        .login-btn { width: 100%; padding: 15px; border-radius: 50px; border: none; background-color: #ffcc00; color: black; font-weight: bold; font-size: 1.2rem; cursor: pointer; margin-top: 10px; box-shadow: 0 4px 0 #b38f00; }
+        .login-btn:active { transform: translateY(4px); box-shadow: none; }
+
+        /* --- JOGO --- */
+        #game-screen { display: none; flex-direction: column; align-items: center; width: 100%; max-width: 600px; padding: 20px; }
+        
+        .timer-container { width: 100%; height: 12px; background: rgba(0,0,0,0.3); border-radius: 10px; margin-bottom: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); }
+        .timer-bar { height: 100%; background: #ffcc00; width: 100%; transition: width 0.1s linear; }
+
+        .level-info { text-align: center; color: white; font-weight: bold; margin-bottom: 10px; font-size: 1.2rem; }
+        .instruction { color: #ffd7d7; margin-bottom: 30px; font-size: 1.3rem; text-align: center; font-weight: 600; }
+
+        /* ÁREA DE COMPARAÇÃO */
+        .comparison-area {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            width: 100%;
+        }
+
+        .option-card {
+            background: white;
+            width: 160px;
+            height: 220px;
+            border-radius: 15px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            box-shadow: 0 6px 0 rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .option-card:active { transform: translateY(4px); box-shadow: none; }
+
+        .option-content {
+            font-weight: 900;
+            color: #c4121a;
+            line-height: 1;
+            /* O tamanho da fonte será definido via JS */
+        }
+
+        /* --- MODAL --- */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 200; justify-content: center; align-items: center; }
+        .modal-content { background: white; padding: 30px; border-radius: 20px; text-align: center; max-width: 350px; border: 4px solid #ffcc00; width: 90%; position: relative; z-index: 201; }
+        
+        .prize-display { font-size: 1.8rem; font-weight: 900; color: #c4121a; margin: 15px 0; border: 2px dashed #c4121a; padding: 15px; border-radius: 10px; background: #fff5f5; }
+        .modal-title { font-size: 1.5rem; margin: 0; color: #333; }
+        .btn-continue { background: #28a745; color: white; box-shadow: 0 4px 0 #1e7e34; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div class="form-logo-container">
+            <img src="login.png" alt="Óticas Diniz">
+        </div>
+        <div class="header-title">📏 Qual é Maior?</div>
+        <input type="text" id="input-name" placeholder="Nome completo">
+        <input type="text" id="input-cpf" placeholder="CPF" maxlength="14" oninput="maskCPF(this)">
+        <input type="password" id="input-pass" placeholder="Acesso gerência">
+        <div id="login-error" style="color: #ffcccc; font-size: 0.9rem; min-height: 20px;"></div>
+        <button class="login-btn" onclick="validateAndLogin()">INICIAR DESAFIO</button>
+    </div>
+
+    <div id="game-screen">
+        <div class="level-info" id="level-display">Nível 1/5</div>
+        <div class="timer-container"><div class="timer-bar" id="timer-bar"></div></div>
+        <div class="instruction">Toque na letra MAIOR!</div>
+        
+        <div class="comparison-area" id="comparison-area">
+            <div class="option-card" id="card-left" onclick="checkChoice('left')">
+                <div class="option-content" id="content-left">A</div>
+            </div>
+            <div class="option-card" id="card-right" onclick="checkChoice('right')">
+                <div class="option-content" id="content-right">A</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="success-modal">
+        <div class="modal-content">
+            <h2 class="modal-title">ACERTOU! 👁️</h2>
+            <p>Você desbloqueou:</p>
+            <div class="prize-display" id="current-prize">...</div>
+            <button class="login-btn btn-continue" onclick="nextLevel()">PRÓXIMO NÍVEL >></button>
+        </div>
+    </div>
+
+    <div class="modal" id="final-modal">
+        <div class="modal-content">
+            <h2 class="modal-title" id="final-title">FIM DE JOGO!</h2>
+            <p id="final-msg">Resultado final:</p>
+            <div class="prize-display" id="final-prize">NADA</div>
+            <p style="font-size: 0.9rem; color: #555;">Tire um print e mostre ao vendedor.</p>
+            <button class="login-btn" onclick="location.reload()">INÍCIO</button>
+        </div>
+    </div>
+
+    <script>
+        const MASTER_PASS = "Diniz";
+        const DISCORD_WEBHOOK = "https://discord.com/api/webhooks/1469048622569095249/nlMtiNkkLiOvqXjtL_70a5M55vjs0qIsSCM5MiqwBPMQw8APRWAgX9ocEPzY5xRnP-NL"; 
+
+        // CONFIGURAÇÃO DOS NÍVEIS
+        // diff: % de tamanho da letra menor em relação a maior (ex: 0.6 = 60% do tamanho)
+        const LEVELS = [
+            { time: 8,  diff: 0.50, char: "A", reward: "Pano limpa lentes" }, // Muito fácil (Metade do tamanho)
+            { time: 7,  diff: 0.75, char: "H", reward: "Kit limpa-lentes" },  // Fácil
+            { time: 6,  diff: 0.88, char: "O", reward: "R$100 de desconto" }, // Médio
+            { time: 5,  diff: 0.94, char: "X", reward: "R$200 de desconto" }, // Difícil
+            { time: 4,  diff: 0.98, char: "8", reward: "UPGRADE LENTE" }      // Insano (2% diferença)
+        ];
+
+        let currentUser = { name: "", cpf: "", isManager: false };
+        let currentLevelIndex = 0;
+        let bestReward = null;
+        let timerInterval;
+        let timeLeft;
+        let isGameActive = false;
+        let correctSide = ""; // 'left' ou 'right'
+
+        // --- VALIDAÇÃO CPF REAL ---
+        function isValidCPF(cpf) {
+            cpf = cpf.replace(/[^\d]+/g, '');
+            if (cpf == '') return false;
+            if (cpf.length != 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+            let add = 0;
+            for (let i=0; i < 9; i ++) add += parseInt(cpf.charAt(i)) * (10 - i);
+            let rev = 11 - (add % 11);
+            if (rev == 10 || rev == 11) rev = 0;
+            if (rev != parseInt(cpf.charAt(9))) return false;
+            add = 0;
+            for (let i = 0; i < 10; i ++) add += parseInt(cpf.charAt(i)) * (11 - i);
+            rev = 11 - (add % 11);
+            if (rev == 10 || rev == 11) rev = 0;
+            if (rev != parseInt(cpf.charAt(10))) return false;
+            return true;
+        }
+
+        function maskCPF(i) {
+            let v = i.value.replace(/\D/g, "");
+            v = v.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+            i.value = v;
+        }
+
+        function validateAndLogin() {
+            const name = document.getElementById('input-name').value;
+            const cpfInput = document.getElementById('input-cpf').value;
+            const pass = document.getElementById('input-pass').value;
+            const error = document.getElementById('login-error');
+            const cleanCPF = cpfInput.replace(/\D/g, "");
+
+            if (pass.length > 0) {
+                if (pass === MASTER_PASS) {
+                    currentUser = { name: name || "Gerente", cpf: cleanCPF, isManager: true };
+                    startGame();
+                    return;
+                } else {
+                    error.innerText = "Senha de gerência incorreta.";
+                    return;
+                }
+            }
+
+            if (name.length < 3) { error.innerText = "Digite seu nome completo."; return; }
+            if (!isValidCPF(cleanCPF)) { error.innerText = "CPF inválido."; return; }
+
+            const jogados = JSON.parse(localStorage.getItem('diniz_size_played') || "[]");
+            if (jogados.includes(cleanCPF)) {
+                error.innerText = "Este CPF já participou hoje!";
+                return;
+            }
+
+            currentUser = { name: name, cpf: cleanCPF, isManager: false };
+            startGame();
+        }
+
+        // --- JOGO ---
+        function startGame() {
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'flex';
+            currentLevelIndex = 0;
+            bestReward = null;
+            loadLevel(0);
+        }
+
+        function loadLevel(index) {
+            const levelConfig = LEVELS[index];
+            const baseSize = 120; // Tamanho base em px (Maior)
+            
+            document.getElementById('level-display').innerText = `Nível ${index + 1}/${LEVELS.length}`;
+            
+            // Define quem é o maior (Random)
+            correctSide = Math.random() < 0.5 ? 'left' : 'right';
+            
+            const leftContent = document.getElementById('content-left');
+            const rightContent = document.getElementById('content-right');
+            
+            // Define Letra
+            leftContent.innerText = levelConfig.char;
+            rightContent.innerText = levelConfig.char;
+
+            // Define Tamanhos
+            if (correctSide === 'left') {
+                leftContent.style.fontSize = `${baseSize}px`;
+                rightContent.style.fontSize = `${baseSize * levelConfig.diff}px`;
+            } else {
+                leftContent.style.fontSize = `${baseSize * levelConfig.diff}px`;
+                rightContent.style.fontSize = `${baseSize}px`;
+            }
+
+            startTimer(levelConfig.time);
+        }
+
+        function startTimer(seconds) {
+            timeLeft = seconds;
+            const totalTime = seconds;
+            const bar = document.getElementById('timer-bar');
+            bar.style.width = '100%';
+            bar.style.backgroundColor = '#ffcc00';
+
+            isGameActive = true;
+            if (timerInterval) clearInterval(timerInterval);
+
+            timerInterval = setInterval(() => {
+                if (!isGameActive) return;
+                timeLeft -= 0.1;
+                const percentage = (timeLeft / totalTime) * 100;
+                bar.style.width = `${percentage}%`;
+
+                if (percentage < 30) bar.style.backgroundColor = '#ff4444';
+
+                if (timeLeft <= 0) gameOver("Tempo Esgotado!");
+            }, 100);
+        }
+
+        function checkChoice(side) {
+            if (!isGameActive) return;
+
+            if (side === correctSide) {
+                winLevel();
+            } else {
+                gameOver("Errou!");
+            }
+        }
+
+        function winLevel() {
+            clearInterval(timerInterval);
+            isGameActive = false;
+            
+            const levelConfig = LEVELS[currentLevelIndex];
+            bestReward = levelConfig.reward; 
+            
+            triggerConfetti();
+
+            if (currentLevelIndex >= LEVELS.length - 1) {
+                finishGameTotal();
+            } else {
+                document.getElementById('current-prize').innerText = bestReward;
+                document.getElementById('success-modal').style.display = 'flex';
+            }
+        }
+
+        function nextLevel() {
+            document.getElementById('success-modal').style.display = 'none';
+            currentLevelIndex++;
+            loadLevel(currentLevelIndex);
+        }
+
+        function gameOver(reason) {
+            clearInterval(timerInterval);
+            isGameActive = false;
+            
+            let finalReward = bestReward ? bestReward : "Tente Novamente";
+            let title = bestReward ? "FIM DE JOGO" : "QUE PENA!";
+            let msg = bestReward ? `${reason} Mas você garantiu:` : `${reason} Você não ganhou nada desta vez.`;
+
+            document.getElementById('final-title').innerText = title;
+            document.getElementById('final-msg').innerText = msg;
+            document.getElementById('final-prize').innerText = finalReward;
+            
+            document.getElementById('final-modal').style.display = 'flex';
+            finishProcess(finalReward);
+        }
+
+        function finishGameTotal() {
+            document.getElementById('final-title').innerText = "VISÃO DE ÁGUIA!";
+            document.getElementById('final-msg').innerText = "VOCÊ ZEROU O DESAFIO E GANHOU:";
+            document.getElementById('final-prize').innerText = bestReward;
+            document.getElementById('final-modal').style.display = 'flex';
+            finishProcess(bestReward);
+        }
+
+        function finishProcess(reward) {
+            if (!currentUser.isManager && currentUser.cpf) {
+                const jogados = JSON.parse(localStorage.getItem('diniz_size_played') || "[]");
+                jogados.push(currentUser.cpf);
+                localStorage.setItem('diniz_size_played', JSON.stringify(jogados));
+            }
+            sendToDiscord(currentUser.name, reward, currentUser.cpf);
+        }
+
+        // --- CONFETES NO TOPO ---
+        function triggerConfetti() {
+            const duration = 2000;
+            const end = Date.now() + duration;
+
+            (function frame() {
+                confetti({
+                    particleCount: 5,
+                    angle: 60,
+                    spread: 55,
+                    origin: { x: 0 },
+                    zIndex: 9999
+                });
+                confetti({
+                    particleCount: 5,
+                    angle: 120,
+                    spread: 55,
+                    origin: { x: 1 },
+                    zIndex: 9999
+                });
+
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+
+        async function sendToDiscord(ganhador, prêmio, cpf) {
+            if (DISCORD_WEBHOOK === "SUA_URL_DO_WEBHOOK_AQUI") return;
+            const color = prêmio === "Tente Novamente" ? 10038562 : 10038562; 
+            const payload = {
+                content: `📏 **RESULTADO DO JOGO DE TAMANHOS**`,
+                embeds: [{
+                    title: "Desafio 'Qual é Maior?'",
+                    color: color,
+                    fields: [
+                        { name: "👤 Jogador", value: ganhador, inline: true },
+                        { name: "🎁 Prêmio Final", value: `**${prêmio}**`, inline: false },
+                        { name: "📊 Nível Atingido", value: `${currentLevelIndex + 1} / ${LEVELS.length}`, inline: true }
+                    ],
+                    footer: { text: `CPF: ${cpf || "Gerência"}` }
+                }]
+            };
+            try { await fetch(DISCORD_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); } catch (e) {}
+        }
+    </script>
+</body>
+</html>
